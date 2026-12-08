@@ -1,0 +1,101 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HeatTrack | Greenhouse Monitor</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+    <header>
+        <div class="brand">
+            <h1>🌿 HeatTrack</h1>
+            <p>Greenhouse Wood Heating Monitor</p>
+        </div>
+        <span class="connection">● Demo Mode</span>
+    </header>
+
+    <main>
+        <section class="welcome">
+            <p class="eyebrow">BEREA COLLEGE GREENHOUSE</p>
+            <h2>Monitoring Dashboard</h2>
+            <p>Monitor temperature and wood heating performance.</p>
+        </section>
+
+        <section class="stats">
+            <div class="card">
+                <span class="card-icon">🌡️</span>
+                <h3>Current Temperature</h3>
+                <div class="value" id="temperature">--</div>
+                <p>Greenhouse temperature</p>
+            </div>
+
+            <div class="card">
+                <span class="card-icon">📉</span>
+                <h3>Temperature Trend</h3>
+                <div class="value" id="cooling-rate">--</div>
+                <p>Temperature change per hour</p>
+            </div>
+
+            <div class="card">
+                <span class="card-icon">🔥</span>
+                <h3>Last Wood Addition</h3>
+                <div class="value" id="last-wood">None</div>
+                <p>Most recent recorded event</p>
+            </div>
+
+            <div class="card">
+                <span class="card-icon">📊</span>
+                <h3>Temperature Status</h3>
+                <div class="value" id="heating-status">--</div>
+                <p>Based on temperature threshold</p>
+            </div>
+        </section>
+
+        <div id="alert" class="alert" hidden>
+            ⚠ Low temperature detected. Please check the greenhouse.
+        </div>
+
+        <section class="card graph-card">
+            <h2>Temperature History</h2>
+            <p>Greenhouse temperature over time</p>
+
+            <div class="chart-container">
+                <canvas id="temperature-chart"></canvas>
+            </div>
+        </section>
+
+        <section class="card controls">
+            <div>
+                <h2>Wood Addition</h2>
+                <p>Test a wood-addition event before connecting the ESP32.</p>
+            </div>
+            <button id="wood-button">+ Log Wood Addition</button>
+        </section>
+
+        <section class="card">
+            <h2>Recent Activity</h2>
+            <div id="activity-list">
+                <p>No wood additions recorded yet.</p>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Temperature Settings</h2>
+            <label for="threshold">Low-temperature threshold (°F)</label>
+            <input type="number" id="threshold" value="60">
+            <p>Demo threshold. Adjust as needed.</p>
+        </section>
+    </main>
+
+    <footer>
+        <p>HeatTrack · Berea College</p>
+        <p>CSC 300 Embedded Systems | Group 9 | Julio & Dee</p>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>
