@@ -22,7 +22,11 @@
       </div>
     </div>
   </header>
-  <main>
+  <nav class="site-nav" aria-label="Page navigation">
+    <a href="#dashboard">Dashboard</a>
+    <a href="#how-it-works">How It Works</a>
+  </nav>
+  <main id="dashboard">
     <section class="intro">
       <div>
         <p class="eyebrow">BEREA COLLEGE · CSC 300</p>
@@ -115,6 +119,73 @@
       <div id="events" aria-live="polite">
         <p>Loading events…</p>
       </div>
+    </section>
+    <section class="card guide" id="how-it-works" aria-labelledby="guide-title">
+      <p class="eyebrow">PROJECT GUIDE</p>
+      <h2 id="guide-title">How It Works</h2>
+      <p>HeatTrack helps greenhouse workers understand how well wood heating maintains temperature. It monitors conditions and records when wood is added; it does not control the furnace or add wood automatically.</p>
+      <h3>From the circuit to the website</h3>
+      <div class="guide-flow">
+        <div>
+          <b>01 · Sensors</b>
+          <p>Three TK12 NTC sensors measure the heater area, center and far end.</p>
+        </div>
+        <div>
+          <b>02 · ESP32-S3</b>
+          <p>Processes readings, updates the TFT, LEDs and buzzer, and detects button presses.</p>
+        </div>
+        <div>
+          <b>03 · Supabase</b>
+          <p>Receives readings and wood events over Wi-Fi.</p>
+        </div>
+        <div>
+          <b>04 · HeatTrack</b>
+          <p>Displays readings, history and alerts in your browser.</p>
+        </div>
+      </div>
+      <h3>Expected circuit behavior</h3>
+      <p>These are the thresholds in the current firmware. The coldest valid sensor determines the temperature warning.</p>
+      <div class="guide-states">
+        <div>
+          <b class="good"><span class="guide-led green-led"></span> Green · Normal</b>
+          <p>All three sensors are working and each is at least 25°C (77°F). Buzzer off.</p>
+        </div>
+        <div>
+          <b class="warn"><span class="guide-led yellow-led"></span> Yellow · Warning</b>
+          <p>All sensors are working and the lowest reading is at least 22°C (71.6°F) but below 25°C (77°F). Buzzer off.</p>
+        </div>
+        <div>
+          <b class="bad"><span class="guide-led red-led"></span> Red · Low temperature</b>
+          <p>Any valid reading is below 22°C (71.6°F). The buzzer pulses for 200 ms each second until acknowledged or the low-temperature condition clears.</p>
+        </div>
+        <div>
+          <b class="warn"><span class="guide-led yellow-led"></span> Yellow · Sensor error / startup</b>
+          <p>A missing or invalid sensor is marked ERROR on the TFT. Yellow indicates a sensor error unless a valid sensor is below the low threshold; low temperature takes priority.</p>
+        </div>
+      </div>
+      <h3>Using the wood-addition button</h3>
+      <p>Press and release the physical button once when wood is added. The TFT wood count increases by one, any active low-temperature buzzer is acknowledged, and the cooling estimate resets. The red LED remains on if the temperature is still low. The event is queued for upload and appears in the website history when the connection is available. The device wood count resets when the ESP32 restarts; uploaded history remains in the database. The website is read-only.</p>
+      <h3>Understanding the dashboard</h3>
+      <div class="guide-details">
+        <div>
+          <b>Temperature and history</b>
+          <p>The three readings show different locations. Use the °C/°F toggle and history selector to compare heating performance over time.</p>
+        </div>
+        <div>
+          <b>Cooling rate and prediction</b>
+          <p>The device compares its lowest temperature over roughly one-minute intervals. A positive cooling rate means cooling; a negative rate means warming. Time to low is estimated only when all sensors are valid and cooling is faster than 0.05°C/min (0.09°F/min), or shown as zero when already at or below the threshold with valid sensors. A dash means an estimate is unavailable. Predictions are not guarantees.</p>
+        </div>
+        <div>
+          <b>Connection and updates</b>
+          <p>The ESP32 samples sensors about every half second and normally uploads every ten seconds. The website refreshes about every ten seconds. If the latest reading is more than a minute old, the dashboard marks it as not recent. Check power and Wi-Fi if readings stop.</p>
+        </div>
+        <div>
+          <b>When Wi-Fi is unavailable</b>
+          <p>The TFT, LEDs, buzzer and button are intended to keep working locally. Website readings may be stale. Up to 32 pending wood events can be queued in memory; a restart can lose unsent events, and temperature history may have gaps.</p>
+        </div>
+      </div>
+      <p class="guide-note">Workers remain responsible for checking greenhouse conditions and operating the heating system. The selected thresholds are project settings, not universal crop temperature recommendations.</p>
+      <a class="back-link" href="#dashboard">Back to dashboard ↑</a>
     </section>
     <p class="footnote">Monitoring only. Workers remain responsible for heating decisions. Predictions are estimates, not guaranteed forecasts.</p>
   </main>
