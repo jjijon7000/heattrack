@@ -1,101 +1,123 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>HeatTrack | Greenhouse Monitor</title>
-    <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HeatTrack | Greenhouse Monitor</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
-
-    <header>
-        <div class="brand">
-            <h1>🌿 HeatTrack</h1>
-            <p>Greenhouse Wood Heating Monitor</p>
+  <header>
+    <div>
+      <div class="brand">🌿 HeatTrack</div>
+      <p>Greenhouse wood heating monitor</p>
+    </div>
+    <div class="header-tools">
+      <span id="connection" role="status" class="pill">Connecting…</span>
+      <div class="units" aria-label="Temperature units">
+        <button id="celsius" aria-pressed="true">°C</button>
+        <button id="fahrenheit" aria-pressed="false">°F</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="intro">
+      <div>
+        <p class="eyebrow">BEREA COLLEGE · CSC 300</p>
+        <h1>Greenhouse dashboard</h1>
+        <p>Live sensor readings and wood heating performance.</p>
+      </div>
+      <p id="updated">Waiting for readings</p>
+    </section>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <h2>Temperature by location</h2>
+    <section class="sensors">
+      <article class="card">
+        <div class="label"><span class="dot heater"></span> Heater</div>
+        <strong class="reading" id="heater">—</strong>
+        <p>Near the heating system</p>
+      </article>
+      <article class="card">
+        <div class="label"><span class="dot center"></span> Center</div>
+        <strong class="reading" id="center">—</strong>
+        <p>Middle of the greenhouse</p>
+      </article>
+      <article class="card">
+        <div class="label"><span class="dot far"></span> Far end</div>
+        <strong class="reading" id="far">—</strong>
+        <p>Farthest monitoring point</p>
+      </article>
+    </section>
+    <h2>Heating performance</h2>
+    <section class="metrics">
+      <article class="card">
+        <div class="label">Lowest temperature</div>
+        <strong id="minimum">—</strong>
+        <p>Lowest valid sensor reading</p>
+      </article>
+      <article class="card">
+        <div class="label">Heating status</div>
+        <strong id="status">—</strong>
+        <p id="thresholds">Waiting for device thresholds</p>
+      </article>
+      <article class="card">
+        <div class="label">Cooling rate</div>
+        <strong id="rate">—</strong>
+        <p>Positive = cooling</p>
+      </article>
+      <article class="card">
+        <div class="label">Estimated time to low</div>
+        <strong id="prediction">—</strong>
+        <p>Estimate based on current trend</p>
+      </article>
+      <article class="card">
+        <div class="label">Last wood addition</div>
+        <strong id="last-wood">—</strong>
+        <p>Recorded event</p>
+      </article>
+      <article class="card">
+        <div class="label">Wood count</div>
+        <strong id="wood-count">—</strong>
+        <p>Since ESP32 last restarted</p>
+      </article>
+    </section>
+    <section class="card chart-card">
+      <div class="section-head">
+        <div>
+          <h2>Temperature history</h2>
+          <p>Three locations · dashed line indicates low threshold</p>
         </div>
-        <span class="connection">● Demo Mode</span>
-    </header>
-
-    <main>
-        <section class="welcome">
-            <p class="eyebrow">BEREA COLLEGE GREENHOUSE</p>
-            <h2>Monitoring Dashboard</h2>
-            <p>Monitor temperature and wood heating performance.</p>
-        </section>
-
-        <section class="stats">
-            <div class="card">
-                <span class="card-icon">🌡️</span>
-                <h3>Current Temperature</h3>
-                <div class="value" id="temperature">--</div>
-                <p>Greenhouse temperature</p>
-            </div>
-
-            <div class="card">
-                <span class="card-icon">📉</span>
-                <h3>Temperature Trend</h3>
-                <div class="value" id="cooling-rate">--</div>
-                <p>Temperature change per hour</p>
-            </div>
-
-            <div class="card">
-                <span class="card-icon">🔥</span>
-                <h3>Last Wood Addition</h3>
-                <div class="value" id="last-wood">None</div>
-                <p>Most recent recorded event</p>
-            </div>
-
-            <div class="card">
-                <span class="card-icon">📊</span>
-                <h3>Temperature Status</h3>
-                <div class="value" id="heating-status">--</div>
-                <p>Based on temperature threshold</p>
-            </div>
-        </section>
-
-        <div id="alert" class="alert" hidden>
-            ⚠ Low temperature detected. Please check the greenhouse.
+        <label>
+          History
+          <select id="range">
+            <option value="1">1 hour</option>
+            <option value="6">6 hours</option>
+            <option value="24">24 hours</option>
+          </select>
+        </label>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart" aria-label="Temperature history chart" role="img"></canvas>
+        <p id="chart-message" hidden></p>
+      </div>
+      <p id="chart-detail"></p>
+    </section>
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Wood additions</h2>
+          <p>Events recorded by the ESP32, including its physical button.</p>
         </div>
-
-        <section class="card graph-card">
-            <h2>Temperature History</h2>
-            <p>Greenhouse temperature over time</p>
-
-            <div class="chart-container">
-                <canvas id="temperature-chart"></canvas>
-            </div>
-        </section>
-
-        <section class="card controls">
-            <div>
-                <h2>Wood Addition</h2>
-                <p>Test a wood-addition event before connecting the ESP32.</p>
-            </div>
-            <button id="wood-button">+ Log Wood Addition</button>
-        </section>
-
-        <section class="card">
-            <h2>Recent Activity</h2>
-            <div id="activity-list">
-                <p>No wood additions recorded yet.</p>
-            </div>
-        </section>
-
-        <section class="card">
-            <h2>Temperature Settings</h2>
-            <label for="threshold">Low-temperature threshold (°F)</label>
-            <input type="number" id="threshold" value="60">
-            <p>Demo threshold. Adjust as needed.</p>
-        </section>
-    </main>
-
-    <footer>
-        <p>HeatTrack · Berea College</p>
-        <p>CSC 300 Embedded Systems | Group 9 | Julio & Dee</p>
-    </footer>
-
-    <script src="app.js"></script>
+        <span class="pill">Read only</span>
+      </div>
+      <div id="events" aria-live="polite">
+        <p>Loading events…</p>
+      </div>
+    </section>
+    <p class="footnote">Monitoring only. Workers remain responsible for heating decisions. Predictions are estimates, not guaranteed forecasts.</p>
+  </main>
+  <footer>HeatTrack · Berea College · Group 9 · Julio &amp; Dee</footer>
 </body>
 </html>

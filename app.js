@@ -1,336 +1,44 @@
-
-const SUPABASE_URL =
-    "https://hyyirzncvhvmtirqzrnc.supabase.co/rest/v1/";
-
-const SUPABASE_KEY =
-    "sb_publishable_PKlR-zaFacH5vxZTZAOEPg_T7lX6SGL";
-
-const headers = {
-    "apikey": SUPABASE_KEY,
-    "Content-Type": "application/json"
-};
-
-let readings = [];
-let woodAdditions = [];
-let connected = false;
-
-const temperatureDisplay =
-    document.getElementById("temperature");
-
-const coolingDisplay =
-    document.getElementById("cooling-rate");
-
-const woodDisplay =
-    document.getElementById("last-wood");
-
-const statusDisplay =
-    document.getElementById("heating-status");
-
-const alertBox =
-    document.getElementById("alert");
-
-const thresholdInput =
-    document.getElementById("threshold");
-
-const activityList =
-    document.getElementById("activity-list");
-
-const connectionDisplay =
-    document.querySelector(".connection");
-
-const woodButton =
-    document.getElementById("wood-button");
-
-// Disable the simulated wood addition button
-woodButton.disabled = true;
-woodButton.textContent = "Waiting for ESP32";
-woodButton.style.opacity = "0.5";
-woodButton.style.cursor = "not-allowed";
-
-document.querySelector(".controls p").textContent =
-    "Wood additions are recorded using the physical ESP32 button.";
-
-connectionDisplay.textContent = "● Connecting...";
-
-// Create temperature history chart
-const chart = new Chart(
-    document.getElementById("temperature-chart"),
-    {
-        type: "line",
-        data: {
-            labels: [],
-            datasets: [{
-                label: "Temperature (°F)",
-                data: [],
-                borderColor: "#86efac",
-                backgroundColor: "rgba(134,239,172,0.1)",
-                borderWidth: 2,
-                fill: true,
-                tension: 0.3,
-                pointRadius: 3
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    labels: {
-                        color: "#9aafa0"
-                    }
-                }
-            },
-            scales: {
-                x: {
-                    ticks: {
-                        color: "#9aafa0",
-                        maxTicksLimit: 8
-                    },
-                    grid: {
-                        color: "#2b4032"
-                    }
-                },
-                y: {
-                    ticks: {
-                        color: "#9aafa0"
-                    },
-                    grid: {
-                        color: "#2b4032"
-                    }
-                }
-            }
-        }
-    }
-);
-
-// Retrieve data from Supabase
-async function fetchTable(table, query) {
-    const response = await fetch(
-        SUPABASE_URL + table + "?" + query,
-        {
-            method: "GET",
-            headers: headers,
-            cache: "no-store"
-        }
-    );
-
-    if (!response.ok) {
-        throw new Error(
-            table + ": HTTP " + response.status +
-            " " + await response.text()
-        );
-    }
-
-    return await response.json();
+'use strict';
+const BASE = 'https://hyyirzncvhvmtirqzrnc.supabase.co/rest/v1/';
+const KEY = 'sb_publishable_PKlR-zaFacH5vxZTZAOEPg_T7lX6SGL';
+const $ = id => document.getElementById(id);
+const fields = ['heater_temp_c','center_temp_c','far_temp_c'];
+const valid = n => typeof n === 'number' && Number.isFinite(n);
+let unit = 'C', rows = [], events = [], latest = null, failure = false, busy = false, chart = null, loaded = false;
+const freshLimit = 60000;
+try { if (localStorage.getItem('heattrack-unit') === 'F') unit = 'F'; } catch (_) {}
+const convert = n => unit === 'F' ? n * 1.8 + 32 : n;
+const temp = n => valid(n) ? `${convert(n).toFixed(1)}°${unit}` : '—';
+const dateText = stamp => new Date(stamp).toLocaleString();
+function ago(stamp) { const s = Math.max(0, Math.floor((Date.now()-Date.parse(stamp))/1000)); if(s<60)return 'Just now'; if(s<3600)return `${Math.floor(s/60)} min ago`; if(s<86400)return `${Math.floor(s/3600)} hr ago`; return `${Math.floor(s/86400)} d ago`; }
+function set(id, text, tone='') { const el=$(id); el.textContent=text; el.className=(fields.some((_,i)=>['heater','center','far'][i]===id)?'reading ':'')+tone; }
+function tone(n) { if(!valid(n))return 'bad'; if(valid(latest?.threshold_c)&&n<latest.threshold_c)return 'bad'; if(valid(latest?.warning_threshold_c)&&n<latest.warning_threshold_c)return 'warn'; return 'good'; }
+function render() {
+  $('celsius').setAttribute('aria-pressed', String(unit==='C')); $('fahrenheit').setAttribute('aria-pressed',String(unit==='F'));
+  const age=latest?Date.now()-Date.parse(latest.created_at):Infinity;
+  const fresh=!!latest&&age>=-60000&&age<=freshLimit&&!failure;
+  const connection=$('connection'); connection.className='pill '+(fresh?'good':failure?'bad':'warn'); connection.textContent=fresh?'● Live readings':failure?'● Database unavailable':!loaded?'Connecting…':latest?'● Data not recent':'● No device readings';
+  $('updated').textContent=latest?'Last reading: '+dateText(latest.created_at):'Waiting for readings';
+  const vals=fields.map(f=>latest?.[f]); vals.forEach((v,i)=>set(['heater','center','far'][i],latest?valid(v)?temp(v):'Sensor error':'—',latest?tone(v):'neutral'));
+  const good=vals.filter(valid); const min=good.length?Math.min(...good):null;
+  set('minimum',temp(min),latest?tone(min):'neutral');
+  const status=latest?.heating_status; const statusMap={'NORMAL':'Normal','WARNING':'Warning','LOW TEMP':'Low temperature','SENSOR ERR':'Sensor error','STARTING':'Starting'};
+  set('status',fresh?(statusMap[status]||status||'Unknown'):latest?'Stale / unavailable':'—',fresh?(latest.alert||latest.sensor_error?'bad':status==='WARNING'?'warn':'good'):'neutral');
+  $('thresholds').textContent=latest?`Low: ${temp(latest.threshold_c)} · Warning: ${temp(latest.warning_threshold_c)}`:'Waiting for device thresholds';
+  const rate=latest?.cooling_rate_c_per_hour; set('rate',fresh&&valid(rate)?`${(rate*(unit==='F'?1.8:1)).toFixed(2)}°${unit}/h`:'—');
+  const prediction=latest?.minutes_to_threshold; set('prediction',fresh&&valid(prediction)?prediction===0?'At threshold':`${Math.ceil(prediction)} min`:'—');
+  set('last-wood',events.length?ago(events[0].created_at):'None recorded'); set('wood-count',valid(latest?.wood_count)?String(latest.wood_count):'—');
+  const messages=[]; if(failure)messages.push('Database request failed. Displayed values may be outdated.'); else if(loaded&&!fresh)messages.push('No recent device reading. Check ESP32 power and network.'); if(fresh&&latest.alert)messages.push('Low temperature reported by the device. Check greenhouse heating.'); if(fresh&&latest.sensor_error)messages.push('One or more temperature sensors are unavailable.'); if(fresh&&status==='WARNING')messages.push('Temperature approaching the device low threshold. Prepare wood if needed.'); if(fresh&&latest.alarm_acknowledged)messages.push('The device alarm has been acknowledged.');
+  const notice=$('notice'); notice.hidden=!messages.length; notice.textContent=messages.join(' '); notice.className='notice'+(failure||(fresh&&(latest.alert||latest.sensor_error))?' bad':'');
+  const list=$('events'); list.replaceChildren(); if(!events.length){const p=document.createElement('p');p.textContent=loaded?'No device wood additions recorded.':'Loading events…';list.append(p);} else events.forEach(e=>{const row=document.createElement('div');row.className='event';const label=document.createElement('span');label.textContent='🔥 Wood addition recorded';const time=document.createElement('time');time.dateTime=e.created_at;time.textContent=dateText(e.created_at);row.append(label,time);list.append(row);});
+  renderChart();
 }
-
-// Calculate temperature change per hour
-function calculateCoolingRate() {
-    if (readings.length < 2) {
-        return null;
-    }
-
-    const first = readings[0];
-    const last = readings[readings.length - 1];
-
-    const hours = (
-        new Date(last.created_at) -
-        new Date(first.created_at)
-    ) / 3600000;
-
-    if (hours <= 0) {
-        return null;
-    }
-
-    return (
-        Number(last.temperature) -
-        Number(first.temperature)
-    ) / hours;
-}
-
-// Format elapsed time
-function timeAgo(timestamp) {
-    const seconds = Math.max(
-        0,
-        Math.floor(
-            (Date.now() - new Date(timestamp)) / 1000
-        )
-    );
-
-    const minutes = Math.floor(seconds / 60);
-    const hours = Math.floor(minutes / 60);
-    const days = Math.floor(hours / 24);
-
-    if (seconds < 60) return "Just now";
-    if (minutes < 60) return minutes + " min ago";
-    if (hours < 24) return hours + " hr ago";
-
-    return days + " days ago";
-}
-
-// Update temperature cards
-function updateDashboard() {
-    if (!connected) return;
-
-    if (readings.length === 0) {
-        temperatureDisplay.textContent = "--";
-        coolingDisplay.textContent = "--";
-        statusDisplay.textContent = "No data";
-        alertBox.hidden = true;
-    } else {
-        const latest = readings[readings.length - 1];
-        const temperature = Number(latest.temperature);
-        const rate = calculateCoolingRate();
-        const threshold = Number(thresholdInput.value);
-
-        temperatureDisplay.textContent =
-            temperature.toFixed(1) + "°F";
-
-        coolingDisplay.textContent =
-            rate === null
-                ? "Not enough data"
-                : (rate > 0 ? "+" : "") +
-                  rate.toFixed(1) + "°F/h";
-
-        const age = Date.now() -
-            new Date(latest.created_at).getTime();
-
-        if (age > 300000) {
-            statusDisplay.textContent = "Stale data";
-            statusDisplay.style.color = "#fbbf24";
-            alertBox.hidden = true;
-        } else if (
-            thresholdInput.value !== "" &&
-            Number.isFinite(threshold) &&
-            temperature < threshold
-        ) {
-            statusDisplay.textContent = "Low";
-            statusDisplay.style.color = "#fca5a5";
-            alertBox.hidden = false;
-        } else {
-            statusDisplay.textContent = "Normal";
-            statusDisplay.style.color = "#86efac";
-            alertBox.hidden = true;
-        }
-    }
-
-    woodDisplay.textContent =
-        woodAdditions.length > 0
-            ? timeAgo(woodAdditions[0].created_at)
-            : "None";
-}
-
-// Update temperature graph
-function updateChart() {
-    chart.data.labels = readings.map(reading =>
-        new Date(reading.created_at).toLocaleString(
-            [],
-            {
-                month: "short",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit"
-            }
-        )
-    );
-
-    chart.data.datasets[0].data =
-        readings.map(reading =>
-            Number(reading.temperature)
-        );
-
-    chart.update("none");
-}
-
-// Display recorded wood additions
-function updateActivity() {
-    activityList.replaceChildren();
-
-    if (woodAdditions.length === 0) {
-        activityList.textContent =
-            "No wood additions recorded yet.";
-        return;
-    }
-
-    woodAdditions.forEach(event => {
-        const item = document.createElement("div");
-        item.className = "activity-item";
-
-        const description =
-            document.createElement("span");
-
-        description.textContent =
-            "🔥 Wood addition event";
-
-        const time =
-            document.createElement("span");
-
-        time.className = "activity-time";
-
-        time.textContent =
-            new Date(event.created_at).toLocaleString();
-
-        item.append(description, time);
-        activityList.appendChild(item);
-    });
-}
-
-// Load latest database information
-async function loadData() {
-    try {
-        const [temperatureData, woodData] =
-            await Promise.all([
-                fetchTable(
-                    "temperature_readings",
-                    "select=*&order=created_at.desc&limit=100"
-                ),
-                fetchTable(
-                    "wood_additions",
-                    "select=*&order=created_at.desc&limit=20"
-                )
-            ]);
-
-        readings = temperatureData.reverse();
-        woodAdditions = woodData;
-        connected = true;
-
-        connectionDisplay.textContent =
-            "● Database Connected";
-
-        connectionDisplay.style.color = "#86efac";
-
-        updateDashboard();
-        updateChart();
-        updateActivity();
-
-    } catch (error) {
-        console.error("Supabase error:", error);
-
-        connected = false;
-
-        connectionDisplay.textContent =
-            "● Connection Error";
-
-        connectionDisplay.style.color = "#fca5a5";
-
-        statusDisplay.textContent = "Unavailable";
-        statusDisplay.style.color = "#fca5a5";
-        temperatureDisplay.textContent = "--";
-        coolingDisplay.textContent = "--";
-        woodDisplay.textContent = "--";
-        alertBox.hidden = true;
-
-    } finally {
-        setTimeout(loadData, 5000);
-    }
-}
-
-// Update when the threshold changes
-thresholdInput.addEventListener(
-    "input",
-    updateDashboard
-);
-
-// Start the dashboard
-loadData();
+function renderChart(){ const message=$('chart-message'); if(typeof Chart==='undefined'){message.hidden=false;message.textContent='Chart library unavailable. Readings above are still available.';return;} message.hidden=rows.length>0;message.textContent='No device readings in this time range.'; const datasets=fields.map((f,i)=>({label:['Heater','Center','Far end'][i],data:rows.map(r=>({x:Date.parse(r.created_at),y:valid(r[f])?convert(r[f]):null})),borderColor:['#86efac','#75baff','#fbbf24'][i],backgroundColor:['#86efac','#75baff','#fbbf24'][i],pointRadius:rows.length<100?2:0,borderWidth:2,spanGaps:false,tension:0})); datasets.push({label:'Low threshold',data:rows.map(r=>({x:Date.parse(r.created_at),y:valid(r.threshold_c)?convert(r.threshold_c):null})),borderColor:'#fca5a5',borderDash:[5,5],pointRadius:0,borderWidth:1});
+const options={animation:false,responsive:true,maintainAspectRatio:false,parsing:false,normalized:false,interaction:{mode:'nearest',intersect:false},plugins:{legend:{labels:{color:'#a5b9ab',usePointStyle:true}},tooltip:{callbacks:{title:items=>items.length?new Date(items[0].parsed.x).toLocaleString():''}}},scales:{x:{type:'linear',ticks:{color:'#a5b9ab',maxTicksLimit:6,callback:v=>new Date(v).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})},grid:{color:'#2a4032'}},y:{title:{display:true,text:'Temperature (°'+unit+')',color:'#a5b9ab'},ticks:{color:'#a5b9ab'},grid:{color:'#2a4032'}}}};
+if(!chart)chart=new Chart($('chart'),{type:'line',data:{datasets},options});else{chart.data.datasets=datasets;chart.options.scales.y.title.text='Temperature (°'+unit+')';chart.update('none');} $('chart-detail').textContent=rows.length?`${rows.length.toLocaleString()} readings in selected range${failure?' · last successful fetch':''}.`:' '; }
+async function get(table,params){const url=BASE+table+'?'+new URLSearchParams(params);const response=await fetch(url,{headers:{apikey:KEY},cache:'no-store'});if(!response.ok)throw Error(`${table}: HTTP ${response.status}`);return response.json();}
+// The firmware always populates heating_status; older manual Fahrenheit test rows do not.
+async function history(hours){const cutoff=new Date(Date.now()-hours*3600000).toISOString();const all=[];let offset=0;for(;;){const page=await get('temperature_readings',{select:'id,created_at,heater_temp_c,center_temp_c,far_temp_c,threshold_c',heating_status:'not.is.null',created_at:'gte.'+cutoff,order:'created_at.desc,id.desc',limit:1000,offset});all.push(...page);if(page.length<1000)break;offset+=page.length;if(offset>=20000)break;}return all.reverse();}
+async function refresh(){if(busy)return;busy=true;const range=$('range').value;try{const [current,wood,series]=await Promise.all([get('temperature_readings',{select:'*',heating_status:'not.is.null',order:'created_at.desc,id.desc',limit:1}),get('wood_additions',{select:'id,created_at,event_id',event_id:'not.is.null',order:'created_at.desc,id.desc',limit:20}),history(Number(range))]);latest=current[0]||null;events=wood;rows=series;failure=false;loaded=true;}catch(e){failure=true;console.error('HeatTrack:',e);}finally{busy=false;render();if(range!==$('range').value)refresh();}}
+function setUnit(u){unit=u;try{localStorage.setItem('heattrack-unit',u);}catch(_){}render();}
+$('celsius').addEventListener('click',()=>setUnit('C'));$('fahrenheit').addEventListener('click',()=>setUnit('F'));$('range').addEventListener('change',refresh);render();refresh();setInterval(refresh,10000);
